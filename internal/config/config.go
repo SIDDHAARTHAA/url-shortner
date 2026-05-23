@@ -9,22 +9,28 @@ import (
 )
 
 type Config struct {
-	Env        string
-	HTTPPort   string
-	PostgresDSN string
-	RedisAddr  string
+	Env           string
+	HTTPPort      string
+	PostgresDSN   string
+	RedisAddr     string
+	RedisPassword string
+	RedisDB       int
 }
 
 func Load() (Config, error) {
-	// Go note: loading .env here is fine because this is startup code,
-	// not business logic. We do it once, then pass the config downward.
 	_ = godotenv.Load()
+
+	redisDB, err := strconv.Atoi(getEnv("REDIS_DB", "0"))
+	if err != nil {
+		return Config{}, fmt.Errorf("config: REDIS_DB must be a number: %w", err)
+	}
 
 	cfg := Config{
 		Env:         getEnv("APP_ENV", "development"),
 		HTTPPort:    getEnv("HTTP_PORT", "8080"),
 		PostgresDSN: getEnv("POSTGRES_DSN", ""),
 		RedisAddr:   getEnv("REDIS_ADDR", "localhost:6379"),
+		RedisDB:     redisDB,
 	}
 
 	if cfg.PostgresDSN == "" {

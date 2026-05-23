@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/siddhaarthaa/url-shortner/internal/cache"
 	"github.com/siddhaarthaa/url-shortner/internal/config"
 	"github.com/siddhaarthaa/url-shortner/internal/db"
 )
@@ -13,8 +14,6 @@ import (
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
-		// In Go, main is the right place to exit the process.
-		// Deep code should return errors instead of calling os.Exit or panic.
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -28,6 +27,13 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	
+
+	redisClient, err := cache.Open(ctx, cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer redisClient.Close()
+
 	fmt.Printf("env=%s port=%s redis=%s\n", cfg.Env, cfg.HTTPPort, cfg.RedisAddr)
 }
