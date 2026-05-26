@@ -3,6 +3,7 @@ module github.com/siddhaarthaa/url-shortner
 go 1.26.3
 
 require (
+	github.com/go-chi/chi v1.5.5
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/joho/godotenv v1.5.1
