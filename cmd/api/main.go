@@ -15,24 +15,22 @@ import (
 	"github.com/siddhaarthaa/url-shortner/internal/config"
 	"github.com/siddhaarthaa/url-shortner/internal/db"
 	httpapi "github.com/siddhaarthaa/url-shortner/internal/http"
+	httpmiddleware "github.com/siddhaarthaa/url-shortner/internal/http/middleware"
 	"github.com/siddhaarthaa/url-shortner/internal/service"
 	"github.com/siddhaarthaa/url-shortner/internal/store"
 )
 
 func main() {
-	// load config
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
-	// load
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
 	}))
 
-	// 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -54,9 +52,11 @@ func main() {
 	defer redisClient.Close()
 
 	urlRepo := store.NewURLRepository(pool)
-	urlService := service.NewURLService(urlRepo)
+	urlCache := cache.NewURLCache(redisClient)
+	urlService := service.NewURLService(urlRepo, urlCache)
 	handler := httpapi.NewHandler(urlService)
-	router := httpapi.NewRouter(handler)
+	rateLimit := httpmiddleware.NewRateLimiter(redisClient, 20, time.Minute)
+	router := httpapi.NewRouter(handler, rateLimit)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.HTTPPort,

@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/siddhaarthaa/url-shortner/internal/domain"
 )
@@ -17,10 +19,12 @@ func NewURLRepository(pool *pgxpool.Pool) *URLRepository {
 }
 
 func (r *URLRepository) Create(ctx context.Context, shortCode, originalURL string) (domain.URL, error) {
-	// Insert one row and return the generated id and timestamps in the same query.
+	// Postgres enforces the uniqueness of short_code for us.
+	// On success we read back the generated id and timestamp in the same query.
 	const query = `
 		INSERT INTO urls (short_code, original_url)
 		VALUES ($1, $2)
+		ON CONFLICT (short_code) DO NOTHING
 		RETURNING id, short_code, original_url, created_at
 	`
 
@@ -32,6 +36,9 @@ func (r *URLRepository) Create(ctx context.Context, shortCode, originalURL strin
 		&url.CreatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.URL{}, fmt.Errorf("store: create url: %w", domain.ErrConflict)
+		}
 		return domain.URL{}, fmt.Errorf("store: create url: %w", err)
 	}
 
@@ -39,7 +46,7 @@ func (r *URLRepository) Create(ctx context.Context, shortCode, originalURL strin
 }
 
 func (r *URLRepository) GetByShortCode(ctx context.Context, shortCode string) (domain.URL, error) {
-	// This is the read path: given a short code, fetch the original URL row.
+	// This is the redirect lookup path: the short code should resolve to exactly one row.
 	const query = `
 		SELECT id, short_code, original_url, created_at
 		FROM urls
@@ -54,6 +61,9 @@ func (r *URLRepository) GetByShortCode(ctx context.Context, shortCode string) (d
 		&url.CreatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.URL{}, fmt.Errorf("store: get url by short code: %w", domain.ErrNotFound)
+		}
 		return domain.URL{}, fmt.Errorf("store: get url by short code: %w", err)
 	}
 

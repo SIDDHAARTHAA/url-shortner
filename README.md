@@ -59,5 +59,79 @@ README.md
 1. `cmd/api/main.go` loads config.
 2. `internal/db` opens PostgreSQL.
 3. `internal/cache` opens Redis.
-4. `internal/service` and `internal/http` are wired together.
-5. The HTTP server starts serving requests.
+4. `internal/store` is created with the database pool.
+5. `internal/cache` is wrapped in a URL cache and passed into the service.
+6. `internal/service` and `internal/http` are wired together.
+7. The HTTP server starts serving requests.
+
+### What each layer does
+
+- `config` loads `.env` once and validates startup settings.
+- `db` opens the PostgreSQL pool and pings the database.
+- `cache` opens Redis, then provides URL caching and request throttling support.
+- `domain` holds shared app types and common URL errors.
+- `store` runs SQL queries and maps rows to Go structs.
+- `service` owns short-code generation, cache policy, and retry logic.
+- `http` handles JSON input/output, route params, redirects, and health checks.
+- `http/middleware` applies Redis-backed rate limiting on the write route.
+
+### API endpoints
+
+- `GET /healthz`  
+  Returns `{"status":"ok"}`.
+
+- `POST /urls`  
+  Body:
+
+  ```json
+  {
+    "url": "https://example.com"
+  }
+  ```
+
+  Returns the generated short code and stored URL metadata.
+
+- `GET /{shortCode}`  
+  Redirects to the original URL with HTTP 302.
+
+### Local development
+
+Run the supporting services:
+
+```bash
+docker compose up -d
+```
+
+Apply migrations:
+
+```bash
+migrate -path migrations -database "postgres://postgres:postgres@localhost:5432/shortener?sslmode=disable" up
+```
+
+Run the API:
+
+```bash
+go run ./cmd/api
+```
+
+### Example requests
+
+Create a short URL:
+
+```bash
+curl -X POST http://localhost:8080/urls \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com"}'
+```
+
+Resolve a short URL:
+
+```bash
+curl -i http://localhost:8080/abc123
+```
+
+### Notes
+
+- `POST /urls` is rate limited through Redis.
+- Redis is also used to cache URL lookups, but Postgres remains the source of truth.
+- `go test ./...` is used as a compile check while the project is still light on unit tests.
